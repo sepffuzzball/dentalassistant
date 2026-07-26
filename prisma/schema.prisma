@@ -1,0 +1,214 @@
+generator client {
+  provider      = "prisma-client-js"
+  datasourceUrl = env("DATABASE_URL")
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Practice {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users                 User[]
+  subscription          Subscription?
+  stripeEvents          StripeEvent[]
+  providers             Provider[]
+  insurancePlans        InsurancePlan[]
+  procedures            Procedure[]
+  procedureCosts        ProcedureCost[]
+  laborRates            LaborRate[]
+  overheadExpenses      OverheadExpense[]
+  appointments          Appointment[]
+  appointmentProcedures AppointmentProcedure[]
+}
+
+model User {
+  id           String   @id @default(uuid())
+  practiceId   String
+  practice     Practice @relation(fields: [practiceId], references: [id])
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(ANALYST)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  ANALYST
+}
+
+model Subscription {
+  id                   String   @id @default(uuid())
+  practiceId           String   @unique
+  practice             Practice @relation(fields: [practiceId], references: [id])
+  stripeCustomerId     String?  @unique
+  stripeSubscriptionId String?  @unique
+  status               String   @default("inactive")
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model StripeEvent {
+  id            String   @id @default(uuid())
+  practiceId    String
+  practice      Practice @relation(fields: [practiceId], references: [id])
+  stripeEventId String   @unique
+  type          String
+  data          Json
+  createdAt     DateTime @default(now())
+
+  @@unique([practiceId, stripeEventId])
+}
+
+model Provider {
+  id           String       @id @default(uuid())
+  practiceId   String
+  practice     Practice     @relation(fields: [practiceId], references: [id])
+  name         String
+  providerType ProviderType
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  appointments Appointment[] @relation("AppointmentToProvider")
+
+  @@unique([practiceId, id])
+  @@unique([practiceId, name])
+}
+
+enum ProviderType {
+  DOCTOR
+  HYGIENIST
+  ASSISTANT
+}
+
+model InsurancePlan {
+  id         String   @id @default(uuid())
+  practiceId String
+  practice   Practice @relation(fields: [practiceId], references: [id])
+  name       String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  appointments Appointment[] @relation("AppointmentToInsurancePlan")
+
+  @@unique([practiceId, id])
+  @@unique([practiceId, name])
+}
+
+model Procedure {
+  id           String       @id @default(uuid())
+  practiceId   String
+  practice     Practice     @relation(fields: [practiceId], references: [id])
+  cdtCode      String
+  name         String
+  providerType ProviderType
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  procedureCosts        ProcedureCost[]        @relation("ProcedureCostOnProcedure")
+  appointmentProcedures AppointmentProcedure[] @relation("ProcedureOnAppointmentProcedure")
+
+  @@unique([practiceId, id])
+  @@unique([practiceId, cdtCode])
+}
+
+model ProcedureCost {
+  id            String    @id @default(uuid())
+  practiceId    String
+  practice      Practice  @relation(fields: [practiceId], references: [id])
+  procedureId   String
+  procedure     Procedure @relation("ProcedureCostOnProcedure", fields: [practiceId, procedureId], references: [practiceId, id])
+  supplyCost    Decimal   @default(0)
+  labCost       Decimal   @default(0)
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([practiceId, procedureId, effectiveFrom])
+}
+
+model LaborRate {
+  id            String       @id @default(uuid())
+  practiceId    String
+  practice      Practice     @relation(fields: [practiceId], references: [id])
+  role          ProviderType
+  hourlyRate    Decimal
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@unique([practiceId, role, effectiveFrom])
+}
+
+model OverheadExpense {
+  id            String    @id @default(uuid())
+  practiceId    String
+  practice      Practice  @relation(fields: [practiceId], references: [id])
+  category      String
+  monthlyAmount Decimal
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([practiceId, category, effectiveFrom])
+}
+
+model Appointment {
+  id                String            @id @default(uuid())
+  practiceId        String
+  practice          Practice          @relation(fields: [practiceId], references: [id])
+  date              DateTime
+  label             String
+  appointmentType   AppointmentType
+  status            AppointmentStatus @default(SCHEDULED)
+  providerId        String
+  provider          Provider          @relation("AppointmentToProvider", fields: [practiceId, providerId], references: [practiceId, id])
+  insurancePlanId   String?
+  insurancePlan     InsurancePlan?    @relation("AppointmentToInsurancePlan", fields: [practiceId, insurancePlanId], references: [practiceId, id])
+  scheduledMinutes  Int
+  doctorExamMinutes Int               @default(0)
+  assistantCount    Int               @default(0)
+  expectedRevenue   Decimal
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  appointmentProcedures AppointmentProcedure[] @relation("AppointmentOnAppointmentProcedure")
+
+  @@unique([practiceId, id])
+}
+
+model AppointmentProcedure {
+  id            String      @id @default(uuid())
+  appointmentId String
+  appointment   Appointment @relation("AppointmentOnAppointmentProcedure", fields: [practiceId, appointmentId], references: [practiceId, id])
+  practiceId    String
+  practice      Practice    @relation(fields: [practiceId], references: [id])
+  procedureId   String
+  procedure     Procedure   @relation("ProcedureOnAppointmentProcedure", fields: [practiceId, procedureId], references: [practiceId, id])
+  quantity      Decimal     @default(1)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([practiceId, appointmentId, procedureId])
+}
+
+enum AppointmentType {
+  DOCTOR
+  HYGIENE
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}

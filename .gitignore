@@ -1,0 +1,10 @@
+node_modules/
+.next/
+out/
+.env
+.env.*
+!.env.example
+tsconfig.tsbuildinfo
+node_modules/.cache
+node_modules/.tsbuildinfo
+profitabilitymodel.xlsx

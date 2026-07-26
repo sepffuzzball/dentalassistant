@@ -1,0 +1,12 @@
+.git
+.github
+node_modules/
+.next/
+out/
+.env
+.env.*
+!.env.example
+coverage/
+logs/
+tsconfig.tsbuildinfo
+profitabilitymodel.xlsx
